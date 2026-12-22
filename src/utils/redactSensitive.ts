@@ -28,6 +28,7 @@ export const DEFAULT_REDACTED_FIELDS = [
   "apiKey",
   "secretAccessKey",
   "accessKey",
+  "encryptionKey",
   "licenseKey",
   "userKey",
   "privateKey",
@@ -39,6 +40,10 @@ export const DEFAULT_REDACTED_FIELDS = [
   "customGitSSHKey",
   "dockerAuth",
 ];
+
+// Settings whose names end in a sensitive suffix but never hold a secret.
+// Redacting them would break read-then-update flows such as backup-update.
+const NON_SECRET_FIELDS = new Set(["includeencryptionkey"]);
 
 const REDACTED_PLACEHOLDER = "[REDACTED]";
 
@@ -67,7 +72,10 @@ function walk(value: unknown, suffixes: string[], seen: WeakSet<object>): unknow
     for (const [key, val] of Object.entries(value)) {
       if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
       const loweredKey = key.toLowerCase();
-      if (suffixes.some((suffix) => loweredKey.endsWith(suffix))) {
+      if (
+        !NON_SECRET_FIELDS.has(loweredKey) &&
+        suffixes.some((suffix) => loweredKey.endsWith(suffix))
+      ) {
         out[key] = val === null || val === undefined ? val : REDACTED_PLACEHOLDER;
       } else {
         out[key] = walk(val, suffixes, seen);
