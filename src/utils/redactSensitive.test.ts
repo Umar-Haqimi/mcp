@@ -36,6 +36,20 @@ describe("redactSensitive", () => {
     expect(result).toEqual({ password: null, token: undefined });
   });
 
+  it("redacts the backup encryption key in destination lists", () => {
+    const result = redact([
+      { name: "s3", bucket: "backups", encryptionEnabled: true, encryptionKey: "plaintext-key" },
+    ]);
+    expect(result).toEqual([
+      { name: "s3", bucket: "backups", encryptionEnabled: true, encryptionKey: "[REDACTED]" },
+    ]);
+  });
+
+  it("keeps the includeEncryptionKey backup setting readable", () => {
+    const data = { includeEncryptionKey: true };
+    expect(redact(data)).toEqual(data);
+  });
+
   it("redacts inside nested objects and arrays", () => {
     const result = redact({
       apps: [{ name: "web", env: "SECRET=1" }, { config: { registryPassword: "p" } }],
