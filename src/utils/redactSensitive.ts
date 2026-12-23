@@ -45,8 +45,7 @@ export const DEFAULT_REDACTED_FIELDS = [
 // Redacting them would break read-then-update flows such as backup-update.
 const NON_SECRET_FIELDS = new Set(["includeencryptionkey"]);
 
-const REDACTED_PLACEHOLDER = "[REDACTED]";
-
+// Sensitive keys are left out of the result entirely.
 export function redactSensitive<T>(data: T, fields: string[]): T {
   if (fields.length === 0) return data;
   const suffixes = fields.map((f) => f.toLowerCase());
@@ -76,10 +75,9 @@ function walk(value: unknown, suffixes: string[], seen: WeakSet<object>): unknow
         !NON_SECRET_FIELDS.has(loweredKey) &&
         suffixes.some((suffix) => loweredKey.endsWith(suffix))
       ) {
-        out[key] = val === null || val === undefined ? val : REDACTED_PLACEHOLDER;
-      } else {
-        out[key] = walk(val, suffixes, seen);
+        continue;
       }
+      out[key] = walk(val, suffixes, seen);
     }
     return out;
   }
