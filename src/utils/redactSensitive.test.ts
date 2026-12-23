@@ -45,6 +45,14 @@ describe("redactSensitive", () => {
     ]);
   });
 
+  it("leaves sensitive keys out entirely when omit is set", () => {
+    const data = [
+      { name: "s3", accessKey: "a", secretAccessKey: "b", encryptionKey: null, bucket: "x" },
+    ];
+    const result = redactSensitive(data, DEFAULT_REDACTED_FIELDS, { omit: true });
+    expect(result).toStrictEqual([{ __proto__: null, name: "s3", bucket: "x" }]);
+  });
+
   it("keeps the includeEncryptionKey backup setting readable", () => {
     const data = { includeEncryptionKey: true };
     expect(redact(data)).toEqual(data);

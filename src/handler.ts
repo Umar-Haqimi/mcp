@@ -21,10 +21,13 @@ export function createHandler(tool: ToolDefinition) {
           ? await apiClient.get(tool.path, { params: input })
           : await apiClient.post(tool.path, input);
 
-      return ResponseFormatter.success(
-        `${tool.name} completed successfully`,
-        redact(response.data),
-      );
+      // Destination secrets (S3 keys, encryption key) are dropped entirely.
+      const data =
+        redactEnv && tool.name.startsWith("destination-")
+          ? redactSensitive(response.data, redactFields, { omit: true })
+          : redact(response.data);
+
+      return ResponseFormatter.success(`${tool.name} completed successfully`, data);
     } catch (error) {
       logger.error(`Tool execution failed: ${tool.name}`, {
         error: error instanceof Error ? error.message : "Unknown error",
