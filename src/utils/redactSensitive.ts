@@ -45,14 +45,11 @@ export const DEFAULT_REDACTED_FIELDS = [
 // Redacting them would break read-then-update flows such as backup-update.
 const NON_SECRET_FIELDS = new Set(["includeencryptionkey"]);
 
-const REDACTED_PLACEHOLDER = "[REDACTED]";
-
-// With `omit`, sensitive keys are left out of the result instead of being
-// replaced by the placeholder.
-export function redactSensitive<T>(data: T, fields: string[], { omit = false } = {}): T {
+// Sensitive keys are left out of the result entirely.
+export function redactSensitive<T>(data: T, fields: string[]): T {
   if (fields.length === 0) return data;
   const suffixes = fields.map((f) => f.toLowerCase());
-  return walk(data, suffixes, omit, new WeakSet()) as T;
+  return walk(data, suffixes, new WeakSet()) as T;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -61,11 +58,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function walk(value: unknown, suffixes: string[], omit: boolean, seen: WeakSet<object>): unknown {
+function walk(value: unknown, suffixes: string[], seen: WeakSet<object>): unknown {
   if (Array.isArray(value)) {
     if (seen.has(value)) return value;
     seen.add(value);
-    return value.map((item) => walk(item, suffixes, omit, seen));
+    return value.map((item) => walk(item, suffixes, seen));
   }
   if (isPlainObject(value)) {
     if (seen.has(value)) return value;
@@ -78,11 +75,9 @@ function walk(value: unknown, suffixes: string[], omit: boolean, seen: WeakSet<o
         !NON_SECRET_FIELDS.has(loweredKey) &&
         suffixes.some((suffix) => loweredKey.endsWith(suffix))
       ) {
-        if (omit) continue;
-        out[key] = val === null || val === undefined ? val : REDACTED_PLACEHOLDER;
-      } else {
-        out[key] = walk(val, suffixes, omit, seen);
+        continue;
       }
+      out[key] = walk(val, suffixes, seen);
     }
     return out;
   }

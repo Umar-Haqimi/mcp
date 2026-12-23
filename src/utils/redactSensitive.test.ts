@@ -3,13 +3,16 @@ import { DEFAULT_REDACTED_FIELDS, redactSensitive } from "./redactSensitive.js";
 
 const redact = <T>(data: T) => redactSensitive(data, DEFAULT_REDACTED_FIELDS);
 
+// toStrictEqual, so that a key left behind with an undefined value would fail.
+const plain = <T>(data: T) => JSON.parse(JSON.stringify(data));
+
 describe("redactSensitive", () => {
-  it("redacts exact default field names", () => {
+  it("removes exact default field names", () => {
     const result = redact({ password: "hunter2", env: "KEY=value", apiKey: "sk-123" });
-    expect(result).toEqual({ password: "[REDACTED]", env: "[REDACTED]", apiKey: "[REDACTED]" });
+    expect(Object.keys(result)).toStrictEqual([]);
   });
 
-  it("redacts provider-prefixed secret fields (issue #65)", () => {
+  it("removes provider-prefixed secret fields (issue #65)", () => {
     const result = redact({
       githubPrivateKey: "-----BEGIN RSA PRIVATE KEY-----",
       githubClientSecret: "ghs_abc",
@@ -17,40 +20,30 @@ describe("redactSensitive", () => {
       gitlabAccessToken: "glpat-abc",
       awsSecretAccessKey: "aws-abc",
     });
-    expect(result).toEqual({
-      githubPrivateKey: "[REDACTED]",
-      githubClientSecret: "[REDACTED]",
-      githubWebhookSecret: "[REDACTED]",
-      gitlabAccessToken: "[REDACTED]",
-      awsSecretAccessKey: "[REDACTED]",
-    });
+    expect(Object.keys(result)).toStrictEqual([]);
   });
 
   it("matches case-insensitively", () => {
     const result = redact({ PASSWORD: "x", GithubPrivateKey: "y" });
-    expect(result).toEqual({ PASSWORD: "[REDACTED]", GithubPrivateKey: "[REDACTED]" });
+    expect(Object.keys(result)).toStrictEqual([]);
   });
 
-  it("preserves null and undefined values in sensitive fields", () => {
+  it("removes sensitive fields even when null or undefined", () => {
     const result = redact({ password: null, token: undefined });
-    expect(result).toEqual({ password: null, token: undefined });
+    expect(Object.keys(result)).toStrictEqual([]);
   });
 
-  it("redacts the backup encryption key in destination lists", () => {
+  it("removes S3 and encryption keys from destination lists", () => {
     const result = redact([
-      { name: "s3", bucket: "backups", encryptionEnabled: true, encryptionKey: "plaintext-key" },
+      {
+        name: "s3",
+        accessKey: "a",
+        secretAccessKey: "b",
+        encryptionEnabled: true,
+        encryptionKey: "plaintext-key",
+      },
     ]);
-    expect(result).toEqual([
-      { name: "s3", bucket: "backups", encryptionEnabled: true, encryptionKey: "[REDACTED]" },
-    ]);
-  });
-
-  it("leaves sensitive keys out entirely when omit is set", () => {
-    const data = [
-      { name: "s3", accessKey: "a", secretAccessKey: "b", encryptionKey: null, bucket: "x" },
-    ];
-    const result = redactSensitive(data, DEFAULT_REDACTED_FIELDS, { omit: true });
-    expect(result).toStrictEqual([{ __proto__: null, name: "s3", bucket: "x" }]);
+    expect(plain(result)).toStrictEqual([{ name: "s3", encryptionEnabled: true }]);
   });
 
   it("keeps the includeEncryptionKey backup setting readable", () => {
@@ -58,13 +51,11 @@ describe("redactSensitive", () => {
     expect(redact(data)).toEqual(data);
   });
 
-  it("redacts inside nested objects and arrays", () => {
+  it("removes inside nested objects and arrays", () => {
     const result = redact({
       apps: [{ name: "web", env: "SECRET=1" }, { config: { registryPassword: "p" } }],
     });
-    expect(result).toEqual({
-      apps: [{ name: "web", env: "[REDACTED]" }, { config: { registryPassword: "[REDACTED]" } }],
-    });
+    expect(plain(result)).toStrictEqual({ apps: [{ name: "web" }, { config: {} }] });
   });
 
   it("leaves non-sensitive fields untouched", () => {
@@ -79,7 +70,7 @@ describe("redactSensitive", () => {
 
   it("supports custom field lists via suffix match", () => {
     const result = redactSensitive({ myCustomField: "x", other: "y" }, ["customField"]);
-    expect(result).toEqual({ myCustomField: "[REDACTED]", other: "y" });
+    expect(plain(result)).toStrictEqual({ other: "y" });
   });
 
   it("does not hang on circular structures", () => {
@@ -95,10 +86,10 @@ describe("redactSensitive", () => {
   });
 
   // Known, accepted collateral of suffix matching: flag-style keys that end in a
-  // sensitive word (e.g. isSecret) are also redacted. Erring toward redaction is
+  // sensitive word (e.g. isSecret) are also removed. Erring toward removal is
   // intentional for security-sensitive output.
-  it("redacts flag-like keys ending in a sensitive suffix", () => {
+  it("removes flag-like keys ending in a sensitive suffix", () => {
     const result = redact({ isSecret: true });
-    expect(result).toEqual({ isSecret: "[REDACTED]" });
+    expect(Object.keys(result)).toStrictEqual([]);
   });
 });
